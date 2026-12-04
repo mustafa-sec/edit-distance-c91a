@@ -1,0 +1,6 @@
+name = "edit_distance_c91a"
+version = "1.0.0"
+defaultTargets = ["C91a"]
+
+[[lean_lib]]
+name = "C91a"

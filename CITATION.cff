@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "Please cite the preprint when referencing the theorem and the software release when referencing the certificate and Lean verification suite."
+title: "A certified upper bound on the average edit distance of random binary strings"
+type: software
+version: "1.0.0"
+license: MIT
+repository-code: "https://github.com/mustafa-sec/edit-distance-c91a"
+authors:
+  - family-names: Ahmed
+    given-names: Mustafa
+    affiliation: Independent Researcher
+    orcid: "https://orcid.org/0009-0006-7874-8328"
+preferred-citation:
+  type: unpublished
+  title: "A certified upper bound on the average edit distance of random binary strings"
+  year: 2026
+  authors:
+    - family-names: Ahmed
+      given-names: Mustafa
+      affiliation: Independent Researcher
+      orcid: "https://orcid.org/0009-0006-7874-8328"
+  url: "https://github.com/mustafa-sec/edit-distance-c91a/blob/main/paper/main.pdf"

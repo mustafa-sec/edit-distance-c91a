@@ -1,0 +1,33 @@
+{
+  "title": "A certified upper bound on the average edit distance of random binary strings",
+  "upload_type": "publication",
+  "publication_type": "preprint",
+  "creators": [
+    {
+      "name": "Ahmed, Mustafa",
+      "affiliation": "Independent Researcher",
+      "orcid": "0009-0006-7874-8328"
+    }
+  ],
+  "description": "We prove an improved upper bound on the asymptotic expected Levenshtein edit distance between two independent uniform random binary strings of length n: C_91 <= 30,833,172 / 100,000,000 = 7,708,293 / 25,000,000 = 0.30833172 < 0.308332. This improves Rosenfeld's 2024 upper bound of 0.315514 by exactly 0.00718228 (-2.276% relative), closing about 17.7% of the gap above Bilardi and Schimd's Monte Carlo estimate (~0.27496) and 14.5% of the certified interval [0.265988*, 0.315514]. The construction uses an active-arm floating L-frontier dynamic-programming automaton of depth D = 5 modulo the 4-fold bit-flip and stream-swap symmetry group, compressed via bottom-up mass-propagating downward-closed leaf peeling to 60,854 states, coupled with an exact integer Bellman potential and a 2-sheeted antisymmetric drift martingale corrector. The complete end-to-end proof from Levenshtein edit distance to the asymptotic bound is machine-checked in standalone Lean 4.36.0 (Init-only, zero Mathlib, standard axioms only) and cross-verified by independent zero-float Python and C++17 checkers.",
+  "version": "1.0.0",
+  "license": "mit",
+  "access_right": "open",
+  "keywords": [
+    "Levenshtein edit distance",
+    "random binary strings",
+    "asymptotic combinatorics",
+    "dynamic programming",
+    "exact integer certificate",
+    "computer-assisted proof",
+    "Lean 4"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/mustafa-sec/edit-distance-c91a",
+      "relation": "isSupplementedBy",
+      "scheme": "url",
+      "resource_type": "software"
+    }
+  ]
+}

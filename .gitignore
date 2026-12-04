@@ -1,0 +1,33 @@
+# Lean build artifacts
+.lake/
+lean/.lake/
+*.olean
+*.ilean
+*.c
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Compiled C++ binaries and temporary build directories
+build/
+*.o
+*.out
+src/verify_int_cert
+src/iter_peel
+src/integerize_cert
+
+# LaTeX auxiliary files
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.fdb_latexmk
+paper/*.fls
+paper/*.log
+paper/*.out
+paper/*.synctex.gz
+paper/*.toc
+
+# OS metadata
+.DS_Store

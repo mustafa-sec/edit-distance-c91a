@@ -1,0 +1,619 @@
+\documentclass[10pt,letterpaper]{article}
+\ifdefined\pdfinfoomitdate
+  \pdfinfoomitdate=1
+  \pdftrailerid{}
+  \pdfsuppressptexinfo=15
+\fi
+\usepackage[hmargin=0.84in,vmargin=0.72in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,amsmath,amssymb,amsthm,booktabs,array,tabularx,microtype,tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage[colorlinks=true,linkcolor=blue!45!black,citecolor=blue!45!black,urlcolor=blue!45!black]{hyperref}
+\makeatletter
+\g@addto@macro\@listI{\itemsep2pt\parsep0pt\topsep4pt}
+\makeatother
+\hypersetup{
+  pdftitle={A certified upper bound on the average edit distance of random binary strings},
+  pdfauthor={Mustafa Ahmed}
+}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\ed}{\operatorname{ed}}
+\newcommand{\armVal}{\operatorname{armVal}}
+\newcommand{\swapSign}{\operatorname{swapSign}}
+\newcommand{\errConst}{\operatorname{errConst}}
+\newcommand{\act}{\operatorname{act}}
+\newcommand{\nxt}{\operatorname{nxt}}
+\newcommand{\sym}{\operatorname{sym}}
+\newcommand{\cost}{\operatorname{cost}}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+
+\definecolor{tealink}{HTML}{0F766E}
+\definecolor{rustink}{HTML}{B74020}
+\definecolor{slateink}{HTML}{42677C}
+\definecolor{palefill}{HTML}{F7EEDF}
+\definecolor{tintfill}{HTML}{EFF4F1}
+
+\raggedbottom
+
+\title{A Certified Upper Bound on the Average Edit Distance of Random Binary Strings}
+\author{Mustafa Ahmed\\
+\small Independent Researcher\\
+\small \href{https://orcid.org/0009-0006-7874-8328}{ORCID 0009-0006-7874-8328}\\
+\small \url{https://github.com/mustafa-sec/edit-distance-c91a}}
+\date{December 4, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Let $X, Y \in \{0,1\}^n$ be independent uniform random binary strings, and let $\ed(X, Y)$ denote their unit-cost Levenshtein edit distance (insertions, deletions, and substitutions). We prove an unconditional finite-$n$ upper bound on $\E[\ed(X, Y)]$ that establishes
+\[
+C_{91} := \lim_{n \to \infty} \frac{\E[\ed(X, Y)]}{n}
+\le \frac{30{,}833{,}172}{100{,}000{,}000}
+= \frac{7{,}708{,}293}{25{,}000{,}000}
+= 0.30833172 < 0.308332.
+\]
+This improves Rosenfeld's 2024 upper bound of $0.315514$ (derived via Lueker's method at window height $h = 17$) by exactly $0.00718228$ ($-2.276\%$ relative), closing approximately $17.7\%$ of the gap above Bilardi and Schimd's Monte Carlo estimate ($\approx 0.27496$) and $14.5\%$ of the certified interval $[0.265988^*, 0.315514]$.
+
+Our construction replaces fixed-window block alignment with an active-arm floating L-frontier dynamic-programming automaton of depth $D = 5$, quotiented by the exact 4-fold symmetry group $G = \Z_2 \times \Z_2$ (bit flip and stream swap). To obtain a compact certifiable automaton, we introduce bottom-up mass-propagating downward-closed leaf peeling in the dominance poset, compressing the policy-reachable core from $425{,}312$ states to $60{,}854$ states while preserving exact transition dominance. To bound the terminal stream-length skew $|i - j|$ with negligible overhead, we lift the quotient automaton to its 2-sheeted cover and solve an exact integer antisymmetric Poisson equation for a drift martingale corrector $H$ with per-bit residual $\varepsilon_H = 1$ at scale $Q = 10^8$. The complete proof from the definition of Levenshtein edit distance to the asymptotic bound is verified end-to-end in standalone Lean~4.36.0 (\code{Init}-only, zero external libraries, standard Lean axioms only) and cross-checked by independent zero-float Python and C++17 verifiers. Companion code, binary certificate, and Lean proofs are archived at \url{https://github.com/mustafa-sec/edit-distance-c91a}.
+\end{abstract}
+
+\section{Introduction and Main Result}\label{sec:intro}
+
+For two finite binary strings $x \in \{0,1\}^m$ and $y \in \{0,1\}^n$, the unit-cost Levenshtein edit distance $\ed(x, y)$ is the minimum number of single-character insertions, deletions, and substitutions required to transform $x$ into $y$ \cite{wagner1974}. When $X, Y \in \{0,1\}^n$ are drawn independently and uniformly at random, write
+\[
+e_n := \E[\ed(X, Y)] = \frac{1}{4^n} \sum_{X, Y \in \{0,1\}^n} \ed(X, Y).
+\]
+By subadditivity of edit distance under concatenation, $e_{m+n} \le e_m + e_n$ for all $m, n \ge 1$. Fekete's lemma therefore ensures that the limit
+\[
+C_{91} := \lim_{n \to \infty} \frac{e_n}{n} = \inf_{n \ge 1} \frac{e_n}{n}
+\]
+exists. This constant is the edit-distance analogue of the binary Chv\'atal--Sankoff longest common subsequence constant \cite{chvatal1975} and is tracked as constant $C_{91}$ in the crowdsourced optimization registry \cite{optimizationproblems}.
+
+Despite decades of work on random string alignment, exact values of $e_n / n$ are computationally feasible only at small lengths, such as $e_{24}/24 = 0.36932$ reported by Bilardi and Schimd \cite{bilardi2026}, alongside a Monte Carlo estimate near $0.27496$. For rigorous upper bounds, Lueker \cite{lueker2009} introduced a finite-state expected-cost recurrence for longest common subsequences, which Rosenfeld \cite{rosenfeld2024} adapted to edit distance at window height $h = 17$ to obtain $C_{91} \le 0.315514$. On the lower-bound side, the registry \cite{optimizationproblems} records $C_{91} \ge 0.265988^*$ due to Pinho (\code{[Pin2026]}), with zero competing open pull requests for $C_{91}$ as of December~4, 2026.
+
+In this paper we prove an improved certified upper bound via an exact finite-$n$ inequality.
+
+\begin{theorem}[Unconditional finite-$n$ upper bound]\label{thm:finite}
+Let $Q = 10^8$, $P_V = 30{,}833{,}170$, $\varepsilon_H = 1$, and $S_n := \sum_{X, Y \in \{0,1\}^n} \ed(X, Y)$. There exists an explicit integer constant $E_0 > 0$ (given in Section~\ref{sec:bellman}) such that for every integer $n \ge 0$,
+\begin{equation}\label{eq:finite}
+Q \cdot S_n \le (P_V + 2\varepsilon_H)\, n \cdot 4^n + E_0 \bigl(\lfloor \sqrt{2n} \rfloor + 1\bigr) \cdot 4^n.
+\end{equation}
+\end{theorem}
+
+\begin{corollary}[Certified upper bound on $C_{91}$]\label{cor:main}
+For independent uniform random binary strings $X, Y \in \{0,1\}^n$,
+\[
+C_{91}
+= \lim_{n \to \infty} \frac{\E[\ed(X, Y)]}{n}
+\le \frac{30{,}833{,}172}{100{,}000{,}000}
+= \frac{7{,}708{,}293}{25{,}000{,}000}
+= 0.30833172 < 0.308332.
+\]
+In particular, there exists an explicit $N_0 > 0$ such that for every $n \ge N_0$,
+\[
+10^6 \cdot S_n < 308{,}332 \cdot n \cdot 4^n.
+\]
+\end{corollary}
+
+Table~\ref{tab:compare} places Corollary~\ref{cor:main} in the context of prior rigorous bounds and empirical estimates. The new bound reduces Rosenfeld's $0.315514$ by exactly $0.00718228$ ($-2.276\%$ relative), closing $17.71\%$ of the gap above the Monte Carlo estimate $0.27496$ and $14.50\%$ of the certified interval $[0.265988^*, 0.315514]$.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Comparison of rigorous bounds and estimates for the binary edit-distance constant $C_{91}$ (registry state checked December~4, 2026).}
+\label{tab:compare}
+\begin{tabular}{@{}lrrl@{}}
+\toprule
+Result & Value & Margin & Source \\
+\midrule
+Exact finite-$n$ value $e_{24}/24$ & $0.36932$ & $-0.060988$ & Bilardi and Schimd \cite{bilardi2026} \\
+Prior upper bound (Lueker, $h=17$) & $0.315514$ & $-0.00718228$ & Rosenfeld \cite{rosenfeld2024} \\
+\textbf{This work (exact rational)} & $\mathbf{0.30833172}$ & \textbf{baseline} & \textbf{$D=5$ L-frontier ($60{,}854$ states)} \\
+Monte Carlo estimate & $\approx 0.27496$ & $+0.03337$ & Bilardi and Schimd \cite{bilardi2026} \\
+Registry lower bound & $0.265988^*$ & $+0.04234$ & \code{[Pin2026]} via \cite{optimizationproblems} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Overview of techniques.}
+Three ingredients make this improvement possible at a certificate size small enough for complete kernel-level formal verification:
+\begin{enumerate}
+\item \textbf{Active-arm floating L-frontier DP (Section~\ref{sec:frontier}).} Rather than aligning fixed blocks or restricting to a fixed-diagonal band around $i = j$, we track a moving corner $(i, j)$ in the Wagner--Fischer table together with two short active arms of lengths $\ell_X, \ell_Y \le D = 5$. Each arm records only recent input bits and relative step differences in $\{-1, 0, +1\}$. At every state the policy dynamically chooses whether to read a bit from both strings (\code{BOTH}), from $X$ alone (\code{X}), or from $Y$ alone (\code{Y}), naturally tracking local diagonal shifts caused by insertions and deletions.
+\item \textbf{Bottom-up mass-propagating downward-closed leaf peeling (Section~\ref{sec:peel}).} Solving the $D = 5$ symmetry-quotiented Markov decision process produces $922{,}176$ total states and $425{,}312$ policy-reachable states (average cost $0.30694172$). To keep the formal certificate compact without losing soundness, we iteratively remove lowest-stationary-mass leaves in the dominance poset, rerouting incoming transitions to surviving dominating ancestors and re-solving policy iteration. At $60{,}854$ states the certificate remains under $3$~MB while sacrificing only $0.00139$ relative to the $425{,}312$-state teacher.
+\item \textbf{Exact 2-sheeted antisymmetric drift martingale (Section~\ref{sec:bellman}).} Because \code{X} and \code{Y} steps consume strings at unequal rates, stopping after $2n$ total bits lands at a corner $(i, j)$ with $i + j = 2n$ and boundary penalty $|i - j|$. Lifting the quotient automaton to its 2-sheeted cover $(s, \sigma)$ with swap sign $\sigma \in \{+1, -1\}$ lets us solve an unconstrained antisymmetric Poisson equation for an integer drift corrector $H(s)$ with per-bit residual $\varepsilon_H = 1$ at scale $Q = 10^8$. The drift margin adds only $2\varepsilon_H / Q = 2 \times 10^{-8}$ to the asymptotic bound, while finite Cauchy--Schwarz controls the zero-mean martingale component at $O(\sqrt{n})$.
+\end{enumerate}
+
+Unlike hybrid certificates whose high-level reduction remains on paper, the entire argument from Levenshtein edit distance to Corollary~\ref{cor:main} is formalized and kernel-checked in standalone Lean~4.36.0 with zero external packages (Section~\ref{sec:lean}).
+
+\section{Edit Distance, Edit Scripts, and Exact Symmetries}\label{sec:ed}
+
+We fix notation matching the Lean formalization in \code{C91a/EditDist.lean}. A binary sequence is modeled as a function $X : \N \to \{0,1\}$, and $X_{0:i}$ denotes its prefix of length $i$.
+
+\begin{definition}[Wagner--Fischer edit distance]
+For binary sequences $X, Y : \N \to \{0,1\}$ and integers $i, j \ge 0$, define $\ed(X, Y, i, j) \in \N$ recursively by
+\begin{align*}
+\ed(X, Y, 0, j) &= j, \qquad \ed(X, Y, i, 0) = i, \\
+\ed(X, Y, i+1, j+1) &= \min\bigl\{
+  \ed(X, Y, i, j) + \mathbf{1}_{X(i) \neq Y(j)},\,
+  \ed(X, Y, i, j+1) + 1,\,
+  \ed(X, Y, i+1, j) + 1
+\bigr\}.
+\end{align*}
+\end{definition}
+
+For finite prefixes $X_{0:i}, Y_{0:j}$, $\ed(X, Y, i, j)$ equals the minimum cost of an inductive single-character edit script transforming $X_{0:i}$ into $Y_{0:j}$ (proved formally as \code{exists_validEdit_ed} in \code{C91a/EditDist.lean}). The following elementary properties hold for all $X, Y$ and all $i, j, i', j' \in \N$:
+\begin{enumerate}
+\item \textbf{Prefix dependence:} $\ed(X, Y, i, j)$ depends only on $(X(0), \dots, X(i-1))$ and $(Y(0), \dots, Y(j-1))$.
+\item \textbf{Exact 4-fold symmetry:} Let $G = \Z_2 \times \Z_2$ act on pairs $(X, Y)$ by bit complement $\bar{X}(t) := 1 - X(t)$ and stream swap $(X, Y) \mapsto (Y, X)$. Then
+\[
+\ed(\bar{X}, \bar{Y}, i, j) = \ed(X, Y, i, j)
+\qquad\text{and}\qquad
+\ed(Y, X, j, i) = \ed(X, Y, i, j).
+\]
+\item \textbf{Unit Lipschitz property:} $|\ed(X, Y, i, j) - \ed(X, Y, i', j')| \le |i - i'| + |j - j'|$.
+\end{enumerate}
+
+In particular, if an online algorithm stops at coordinates $(i, j)$ with total consumed bits $i + j = 2n$, then $i - n = -(j - n)$ and therefore
+\begin{equation}\label{eq:lipschitz}
+\ed(X, Y, n, n)
+\le \ed(X, Y, i, j) + |i - n| + |j - n|
+= \ed(X, Y, i, j) + |i - j|.
+\end{equation}
+If instead $i + j = 2n - 1$, taking one trivial unmatched step of cost $+1$ advances to $i + j = 2n$, so \eqref{eq:lipschitz} holds with an extra $+1$ added to the corner cost.
+
+\section{Active-Arm Floating L-Frontier Automaton}\label{sec:frontier}
+
+We now formalize the finite-state upper-bound automaton that tracks an upper envelope of the Wagner--Fischer table around a moving corner $(i, j)$.
+
+\begin{definition}[Active arm and L-frontier state]
+Fix maximum arm depth $D = 5$. An \emph{active arm} $a = (\ell, \Delta, \tau)$ consists of a length $\ell \in \{0, 1, \dots, D\}$, a difference vector $\Delta = (\Delta_0, \dots, \Delta_{\ell-1}) \in \{-1, 0, +1\}^\ell$, and a recent bit suffix $\tau = (\tau_0, \dots, \tau_{\ell-1}) \in \{0,1\}^\ell$. Its relative value function $\armVal(a, r) \in \Z$ for $r \in \N$ is defined by
+\[
+\armVal(a, r) := \sum_{m = 0}^{r - 1} \widetilde{\Delta}_m,
+\qquad
+\widetilde{\Delta}_m :=
+\begin{cases}
+\Delta_m & \text{if } m < \ell, \\
++1 & \text{if } m \ge \ell.
+\end{cases}
+\]
+An \emph{L-frontier state} is a pair $s = (a_X, a_Y)$ of two active arms. The initial empty state $s_0$ has $\ell_X = \ell_Y = 0$.
+\end{definition}
+
+Note that $\armVal(a, 0) = 0$ and $\armVal(a, r+1) = \armVal(a, r) + 1$ for every $r \ge \ell$, reflecting the worst-case $+1$ Lipschitz slope beyond the remembered arm window.
+
+\begin{definition}[Soundness invariant]\label{def:sound}
+Given binary sequences $X, Y$, corner coordinates $(i, j) \in \N^2$, integer corner bound $b \in \Z$, and L-frontier state $s = (a_X, a_Y)$, we say $(b, s)$ is \emph{sound} at $(X, Y, i, j)$, written $\mathrm{Sound}(X, Y, i, j, b, s)$, if:
+\begin{enumerate}
+\item $\ell_X \le i$ and $\ell_Y \le j$,
+\item for every $0 \le r < \ell_X$, $X(i - 1 - r) = \tau_{X, r}$, and for every $0 \le r < \ell_Y$, $Y(j - 1 - r) = \tau_{Y, r}$,
+\item for every $0 \le r \le i$, $\ed(X, Y, i - r, j) \le b + \armVal(a_X, r)$,
+\item for every $0 \le r \le j$, $\ed(X, Y, i, j - r) \le b + \armVal(a_Y, r)$.
+\end{enumerate}
+\end{definition}
+
+Setting $r = 0$ in condition~(3) gives $\ed(X, Y, i, j) \le b$. Moreover, $\mathrm{Sound}(X, Y, 0, 0, 0, s_0)$ holds trivially because $\ed(X, Y, 0, 0) = 0$.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[scale=0.84, font=\small]
+% Left panel: Active-arm floating L-frontier
+\begin{scope}[shift={(0,0)}]
+  \node[anchor=west, font=\bfseries\normalsize] at (-0.25, 5.05) {(a) Floating L-frontier ($D = 5$)};
+
+  % Subtle DP grid (7 cols x 5 rows)
+  \draw[black!12, thin] (0,0.62) grid[step=0.62] (4.34,3.72);
+  \draw[-{Stealth[length=2mm]}, black!65] (0, 3.95) -- (4.65, 3.95) node[right, font=\footnotesize] {$X$ ($i$)};
+  \draw[-{Stealth[length=2mm]}, black!65] (-0.22, 3.72) -- (-0.22, 0.42);
+  \node[anchor=east, font=\footnotesize, text=black!70] at (-0.28, 2.25) {$Y$ ($j$)};
+
+  % Corner coordinate at (3.72, 0.62)
+  \coordinate (C) at (3.72, 0.62);
+
+  % Shaded active arms
+  \fill[tealink!18] (0.62, 0.62) rectangle (3.72, 1.24);
+  \fill[rustink!15] (3.10, 0.62) rectangle (3.72, 3.72);
+  \fill[palefill] (3.10, 0.62) rectangle (3.72, 1.24);
+
+  % Thick L-frontier outline
+  \draw[tealink, very thick] (0.62, 0.62) -- (3.72, 0.62);
+  \draw[rustink, very thick] (3.72, 0.62) -- (3.72, 3.72);
+  \draw[tealink, dashed, thick] (0.0, 0.62) -- (0.62, 0.62);
+
+  % Arm step dots
+  \foreach \k in {1,2,3,4,5} {
+    \fill[tealink] (3.72 - 0.62*\k, 0.62) circle (2.2pt);
+    \fill[rustink] (3.72, 0.62 + 0.62*\k) circle (2.2pt);
+  }
+  \fill[black] (C) circle (3.2pt);
+
+  \node[anchor=south, text=black!65, font=\scriptsize] at (0.31, 0.68) {$+1$};
+  \node[anchor=north, text=tealink, font=\footnotesize, align=center] at (1.55, 0.46)
+    {arm $a_X$: $\ell_X \le 5$\\[-1pt]\scriptsize $\Delta_X \in \{-1,0,+1\}$, bits};
+
+  \node[anchor=west, text=rustink, font=\footnotesize, align=left] at (3.88, 2.55)
+    {arm $a_Y$:\\$\ell_Y \le 5$\\$\Delta_Y \in \{-1,0,+1\}$\\[-1pt]\scriptsize bits $Y_{j-1}, \dots, Y_{j-\ell_Y}$};
+
+  \node[anchor=south east, font=\footnotesize\bfseries] at (3.66, 0.70) {$(i,j)$};
+  \node[anchor=west, font=\scriptsize, fill=palefill, inner sep=2pt] at (3.92, 1.04) {$\ed \le \mathrm{base}$};
+
+  % Transition arrows from corner (well clear of arm a_X label)
+  \draw[-{Stealth[length=2mm]}, thick, tealink] (3.86, 0.60) -- (4.72, 0.60) node[right, font=\scriptsize, text=tealink] {\code{X} (1 bit)};
+  \draw[-{Stealth[length=2mm]}, thick, rustink] (3.72, 0.48) -- (3.72, -0.38) node[below, font=\scriptsize, text=rustink] {\code{Y} (1 bit)};
+  \draw[-{Stealth[length=2mm]}, thick, slateink] (3.84, 0.50) -- (4.58, -0.22) node[right, font=\scriptsize, text=slateink] {\code{BOTH} (2 bits)};
+\end{scope}
+
+% Right panel: 2-sheeted cover under G = Z_2 x Z_2
+\begin{scope}[shift={(8.25,0)}]
+  \node[anchor=west, font=\bfseries\normalsize] at (-0.15, 5.05) {(b) 2-sheeted drift cover $(s, \sigma)$};
+
+  % Sheet +1 box (generous vertical clearance)
+  \draw[rounded corners=5pt, fill=tintfill, draw=tealink, thick] (0.0, 2.65) rectangle (7.1, 4.72);
+  \node[anchor=north west, text=tealink, font=\footnotesize\bfseries] at (0.20, 4.60) {Sheet $\sigma = +1$ (unswapped)};
+  \node[draw=tealink, fill=white, rounded corners=3pt, minimum width=1.40cm, minimum height=0.58cm] (s1) at (1.35, 3.55) {$(s, +1)$};
+  \node[draw=tealink, fill=white, rounded corners=3pt, minimum width=1.55cm, minimum height=0.58cm] (t1) at (5.70, 3.55) {$(s', +1)$};
+  \draw[-{Stealth[length=2mm]}, thick, tealink] (s1.east) -- node[above=2pt, font=\scriptsize, text=tealink] {$\swapSign = +1$} (t1.west);
+  \node[anchor=south west, font=\scriptsize, text=black!75] at (0.20, 2.74) {potential $+H(s)$, drift increment $+\delta(\act)$};
+
+  % Sheet -1 box (generous vertical clearance)
+  \draw[rounded corners=5pt, fill=palefill, draw=rustink, thick] (0.0, -0.45) rectangle (7.1, 1.62);
+  \node[anchor=north west, text=rustink, font=\footnotesize\bfseries] at (0.20, 1.50) {Sheet $\sigma = -1$ ($X \leftrightarrow Y$ swapped)};
+  \node[draw=rustink, fill=white, rounded corners=3pt, minimum width=1.40cm, minimum height=0.58cm] (s2) at (1.35, 0.45) {$(s, -1)$};
+  \node[draw=rustink, fill=white, rounded corners=3pt, minimum width=1.55cm, minimum height=0.58cm] (t2) at (5.70, 0.45) {$(s', -1)$};
+  \draw[-{Stealth[length=2mm]}, thick, rustink] (s2.east) -- node[above=2pt, font=\scriptsize, text=rustink] {$\swapSign = +1$} (t2.west);
+  \node[anchor=south west, font=\scriptsize, text=black!75] at (0.20, -0.36) {potential $-H(s)$, drift increment $-\delta(\act)$};
+
+  % Cross-sheet swap transitions routed cleanly between boxes
+  \draw[-{Stealth[length=2mm]}, thick, slateink, dashed] (2.05, 2.65) -- (5.00, 1.62);
+  \draw[-{Stealth[length=2mm]}, thick, slateink, dashed] (2.05, 1.62) -- (5.00, 2.65);
+  \node[fill=white, draw=slateink!45, rounded corners=2pt, inner sep=2.5pt, font=\scriptsize, text=slateink] at (3.52, 2.13) {swap ($\swapSign = -1$)};
+\end{scope}
+\end{tikzpicture}
+\caption{(a) Active-arm floating L-frontier at moving corner $(i, j)$ in the Wagner--Fischer table, maintaining relative differences $\Delta_X, \Delta_Y \in \{-1, 0, +1\}$ and recent bit suffixes of length at most $D = 5$ before extending with slope $+1$. (b) The 2-sheeted cover $(s, \sigma)$ tracking cumulative $X \leftrightarrow Y$ swap parity $\sigma \in \{+1, -1\}$, which flips the sign of the drift potential $\sigma H(s)$ on swap transitions without constraining self-symmetric states.}
+\label{fig:frontier}
+\end{figure}
+
+\subsection{Exact One-Step Updates and Dominance}
+
+Given a sound state $(b, s)$ at $(X, Y, i, j)$, reading one or two next input bits produces an exact post-step L-frontier $(s', c)$ of arm lengths at most $D + 1 = 6$, with integer corner increment $c \in \{-1, 0, +1\}$:
+
+\begin{itemize}
+\item \textbf{\code{X}-step (reads $b_X = X(i)$):} Let $y_r = \armVal(a_Y, r)$ for $0 \le r \le \ell_Y$. Set $y'_{\ell_Y} = y_{\ell_Y} + 1$, and for $r = \ell_Y - 1, \dots, 0$ compute
+\[
+y'_r = \min\bigl\{ y_{r+1} + \mathbf{1}_{b_X \neq \tau_{Y, r}},\; y_r + 1,\; y'_{r+1} + 1 \bigr\}.
+\]
+The corner increment is $c = y'_0$, the new $Y$-arm has length $\ell_Y$ with differences $\Delta'_Y[r] = y'_{r+1} - y'_r$ and unchanged bits $\tau_Y$, and the new $X$-arm has length $\ell_X + 1$ obtained by prepending difference $-c$ and bit $b_X$ to $a_X$.
+\item \textbf{\code{Y}-step (reads $b_Y = Y(j)$):} Symmetric to the \code{X}-step, updating the $X$-arm against $b_Y$ and prepending $-c$ and $b_Y$ to the $Y$-arm.
+\item \textbf{\code{BOTH}-step (reads $(b_X, b_Y) = (X(i), Y(j))$):} Compute both $y'_r$ (from $b_X$ and $a_Y$) and $x'_r$ (from $b_Y$ and $a_X$) as above, then set corner increment
+\[
+c = \min\bigl\{ \mathbf{1}_{b_X \neq b_Y},\; y'_0 + 1,\; x'_0 + 1 \bigr\}.
+\]
+The new $X$-arm has length $\ell_X + 1$ with $\Delta'_X[0] = x'_0 - c$, $\Delta'_X[r] = x'_r - x'_{r-1}$ ($1 \le r \le \ell_X$), and prepended bit $b_X$. The new $Y$-arm is defined symmetrically from $y'_r$ and $b_Y$.
+\end{itemize}
+
+\begin{lemma}[Step soundness]\label{lem:step}
+Suppose $\mathrm{Sound}(X, Y, i, j, b, s)$.
+\begin{enumerate}
+\item If $(s', c)$ is the \code{X}-step outcome for $b_X = X(i)$, then $\mathrm{Sound}(X, Y, i+1, j, b+c, s')$.
+\item If $(s', c)$ is the \code{Y}-step outcome for $b_Y = Y(j)$, then $\mathrm{Sound}(X, Y, i, j+1, b+c, s')$.
+\item If $(s', c)$ is the \code{BOTH}-step outcome for $(b_X, b_Y) = (X(i), Y(j))$, then $\mathrm{Sound}(X, Y, i+1, j+1, b+c, s')$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+We sketch the \code{X}-step (all three cases are formalized in \code{C91a/LFrontier.lean}). For $r \ge \ell_Y$, $\ed(X, Y, i+1, j-r) \le \ed(X, Y, i, j-r) + 1 \le b + y_{\ell_Y} + (r - \ell_Y) + 1 = (b + c) + \armVal(a'_Y, r)$ by the Lipschitz bound and the $+1$ tail of $a_Y$. Downward induction on $r = \ell_Y - 1, \dots, 0$ using the Wagner--Fischer recurrence and bit agreement $Y(j - 1 - r) = \tau_{Y, r}$ yields $\ed(X, Y, i+1, j-r) \le b + y'_r = (b + c) + \armVal(a'_Y, r)$. Along the $X$-arm, $r = 0$ is the corner bound $\ed(X, Y, i+1, j) \le b + c$, and for $r \ge 1$ we have $\ed(X, Y, i+1-r, j) = \ed(X, Y, i-(r-1), j) \le b + \armVal(a_X, r-1) = (b + c) + (-c + \armVal(a_X, r-1)) = (b + c) + \armVal(a'_X, r)$.
+\end{proof}
+
+To return from arm length up to $D+1$ back into a finite state space of arm length at most $D$ (or a pruned subset thereof), we use pointwise upper-bound dominance.
+
+\begin{definition}[Direct dominance]
+A state $u = (u_X, u_Y)$ \emph{directly dominates} $s = (a_X, a_Y)$, written $u \succeq s$, if:
+\begin{enumerate}
+\item $\ell_{u_X} \le \ell_{a_X}$ and $\ell_{u_Y} \le \ell_{a_Y}$,
+\item $\tau_{u_X}$ is a prefix of $\tau_{a_X}$ and $\tau_{u_Y}$ is a prefix of $\tau_{a_Y}$,
+\item $\armVal(u_X, r) \ge \armVal(a_X, r)$ for all $0 \le r \le \ell_{a_X}$, and $\armVal(u_Y, r) \ge \armVal(a_Y, r)$ for all $0 \le r \le \ell_{a_Y}$.
+\end{enumerate}
+\end{definition}
+
+Because $\armVal(u, r)$ increases by $+1$ per step beyond $\ell_u$ while $\armVal(a, r)$ increases by at most $+1$ per step, checking condition~(3) on $0 \le r \le \ell_a$ implies $\armVal(u, r) \ge \armVal(a, r)$ for all $r \in \N$. Hence direct dominance immediately preserves soundness: if $\mathrm{Sound}(X, Y, i, j, b, s)$ and $u \succeq s$, then $\mathrm{Sound}(X, Y, i, j, b, u)$.
+
+\subsection{Four-Fold Symmetry Quotient}
+
+The Abelian group $G = \Z_2 \times \Z_2 = \{0, 1, 2, 3\}$ (with group operation bitwise XOR $\oplus$) acts on states by bit complement (bit~0 of $g$) and arm swap $a_X \leftrightarrow a_Y$ (bit~1 of $g$). Write $g \cdot s$ for this action, and write $\swapSign(g) := -1$ if bit~1 of $g$ is $1$, and $+1$ otherwise. By the symmetry of Levenshtein edit distance (Section~\ref{sec:ed}), if $(X_g, Y_g, i_g, j_g)$ denotes $(X, Y, i, j)$ transformed by $g$, then
+\[
+\mathrm{Sound}(X, Y, i, j, b, g \cdot s) \iff \mathrm{Sound}(X_g, Y_g, i_g, j_g, b, s).
+\]
+Working modulo $G$ reduces the state count by nearly a factor of $4$. Each automaton transition from canonical state $i \in \{0, \dots, R-1\}$ under outcome $k$ stores a target index $\nxt(i, k) \in \{0, \dots, R-1\}$, a symmetry element $\sym(i, k) \in G$, and an exact integer cost $\cost(i, k) \in \{-1, 0, +1\}$ such that
+\[
+\sym(i, k) \cdot s_{\nxt(i, k)} \succeq s'_{\mathrm{raw}}(i, k),
+\]
+where $s'_{\mathrm{raw}}(i, k)$ is the exact post-step L-frontier from $s_i$ on outcome $k$.
+
+\section{Downward-Closed Leaf Peeling and Exact Integerization}\label{sec:peel}
+
+Enumerating all pruned canonical states at $D = 5$ (with arm-length sum at most $10$ and relative gap at most $2$, stripping trailing $+1$ steps) yields $N = 922{,}176$ states. Solving the average-cost Markov decision process by parallel policy iteration (\code{src/iter_peel.cpp}) gives a policy with $425{,}312$ reachable states and average cost $0.30694172$. While valid, $425{,}312$ states is unnecessarily large for a standalone kernel-verified Lean proof.
+
+Simply truncating low-probability states breaks transition closure. Instead, we exploit the partial order induced by direct dominance modulo $G$: every state $s$ (other than the empty root $s_0$) has a strict dominating ancestor obtained by shortening an arm by one step or raising a difference. Our \emph{bottom-up mass-propagating downward-closed leaf peeling} algorithm proceeds in stages:
+\begin{enumerate}
+\item Compute the stationary distribution $\pi$ of the current policy-reachable closed automaton.
+\item For each non-root state $s$, identify its cheapest surviving dominating ancestor $p(s)$ in the current set (minimizing potential increase $V(p(s)) - V(s)$) and accumulate propagated mass along the dominance DAG.
+\item Peel a batch of leaves (states with no unpeeled dominated descendants) of smallest mass-weighted cost impact, ensuring the surviving state set remains downward-closed in the dominance order.
+\item Reroute every transition landing on a peeled state to its surviving dominating ancestor, compose the corresponding symmetry element in $G$, and re-solve policy iteration on the compressed closed set.
+\end{enumerate}
+
+By construction, every surviving stage satisfies exact transition dominance (\code{dom_bad = 0}) and exact one-step cost equality (\code{cost_bad = 0}).
+
+\subsection{Integerization of \texorpdfstring{$V$}{V} and 2-Sheeted Drift Corrector \texorpdfstring{$H$}{H}}
+
+Once a compact peeled core of $R$ states is obtained, we use \code{src/integerize_cert.cpp} to solve two linear systems in floating point:
+\begin{enumerate}
+\item The Bellman relative value function $V(i)$ shifted so $\max_i V(i) = 0$.
+\item The unconstrained antisymmetric drift Poisson equation on the 2-sheeted cover:
+\begin{equation}\label{eq:poisson}
+H(i) = \delta(\act(i)) + \frac{1}{n_{\mathrm{out}}(i)} \sum_{k = 0}^{n_{\mathrm{out}}(i) - 1} \swapSign(\sym(i, k)) \, H(\nxt(i, k)),
+\end{equation}
+where $n_{\mathrm{out}}(\code{BOTH}) = 4$, $n_{\mathrm{out}}(\code{X}) = n_{\mathrm{out}}(\code{Y}) = 2$, and $\delta(\code{BOTH}) = 0$, $\delta(\code{X}) = +1$, $\delta(\code{Y}) = -1$.
+\end{enumerate}
+
+A crucial detail is that self-symmetric states (where $s$ is invariant under some swap $g \in G$ with $\swapSign(g) = -1$) are \emph{not} clamped to $H(i) = 0$. On the 2-sheeted cover $(i, \sigma)$, the physical drift corrector is $\sigma H(i)$, which automatically changes sign whenever a swap transition flips $\sigma$. Consequently \eqref{eq:poisson} has no artificial boundary defects and solves to residual below $10^{-14}$.
+
+We quantize $V_i = \operatorname{round}(Q \cdot V(i))$ and $H_i = \operatorname{round}(Q \cdot H(i))$ at exact integer scale $Q = 10^8$, and compute the exact worst-case integer ceilings $P_V$ and $\varepsilon_H$ directly from the integer arrays:
+\begin{align}
+\text{\code{BOTH}:}\quad & \sum_{k=0}^{3} \bigl(Q \cdot \cost(i, k) + V_{\nxt(i, k)}\bigr) - 4 V_i \le 4 P_V, \label{eq:bell-both}\\
+& \left|\sum_{k=0}^{3} \swapSign(\sym(i, k))\, H_{\nxt(i, k)} - 4 H_i\right| \le 8 \varepsilon_H, \label{eq:drift-both}\\
+\text{\code{X} / \code{Y}:}\quad & \sum_{k=0}^{1} \bigl(Q \cdot \cost(i, k) + V_{\nxt(i, k)}\bigr) - 2 V_i \le P_V, \label{eq:bell-xy}\\
+& \left|\sum_{k=0}^{1} \bigl(\delta(\act(i)) Q + \swapSign(\sym(i, k))\, H_{\nxt(i, k)}\bigr) - 2 H_i\right| \le 2 \varepsilon_H. \label{eq:drift-xy}
+\end{align}
+All floating-point solves are discarded once $(V_i, H_i, P_V, \varepsilon_H)$ are exported to the integer certificate binary. Every subsequent verification step uses purely exact integer arithmetic.
+
+\subsection{Pareto Frontier, Ablations, and Negative Controls}
+
+Table~\ref{tab:pareto} summarizes the Pareto frontier of exact integer certificates produced by iterative leaf peeling. Every entry passed zero-float verification with zero dominance errors, zero cost errors, $\varepsilon_H = 1$, and zero violations across 150 exact Wagner--Fischer Monte Carlo trials at $n = 400$. We select the $R = 60{,}854$ certificate (\code{data/c91_int_R60854.bin}, $2{,}981{,}882$ bytes) for full Pure Lean~4.36.0 certification, where $V_i \in [-434{,}657{,}142, 0]$, $\max_i |H_i| = 539{,}969{,}334$, $P_V = 30{,}833{,}170$, and $\varepsilon_H = 1$.
+
+\begin{table}[htbp]
+\centering
+\caption{Verified exact-integer Pareto frontier at $D = 5$, $Q = 10^8$, and $\varepsilon_H = 1$. The bold row is kernel-verified in standalone Lean~4.36.0.}
+\label{tab:pareto}
+\begin{tabular}{@{}rccccrr@{}}
+\toprule
+States $R$ & \code{BOTH} / \code{X} / \code{Y} & $P_V$ & $\varepsilon_H$ & $(P_V + 2\varepsilon_H)/Q$ & Margin vs.\ \cite{rosenfeld2024} \\
+\midrule
+$23{,}844$ & $13{,}593$ / $5{,}524$ / $4{,}727$ & $31{,}009{,}871$ & $1$ & $0.31009873$ & $-0.00541527$ \\
+$33{,}770$ & $19{,}751$ / $7{,}418$ / $6{,}601$ & $30{,}944{,}028$ & $1$ & $0.30944030$ & $-0.00607370$ \\
+$47{,}417$ & $28{,}752$ / $9{,}752$ / $8{,}913$ & $30{,}877{,}621$ & $1$ & $0.30877623$ & $-0.00673777$ \\
+$\mathbf{60{,}854}$ & $\mathbf{37{,}639}$ / $\mathbf{11{,}986}$ / $\mathbf{11{,}229}$ & $\mathbf{30{,}833{,}170}$ & $\mathbf{1}$ & $\mathbf{0.30833172}$ & $\mathbf{-0.00718228}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:ablation} records architectural ablations illustrating why the active-arm floating L-frontier outperforms alternative finite-state relaxations at comparable state counts, together with the three negative tamper controls enforced by the Python verifier (\code{scripts/verify_c91a_python.py}). For context, unconstrained exploratory runs without formal certification reached $0.30694172$ at $D = 5$ ($425{,}312$ reachable states) and $0.30540679$ at $D = 6$ ($1.91 \times 10^6$ reachable states). All formal claims in this paper rest strictly on the $R = 60{,}854$ Lean-certified certificate.
+
+\begin{table}[htbp]
+\centering
+\caption{Architectural benchmarks (top) and mandatory negative tamper controls on \code{data/c91_int_R60854.bin} (bottom).}
+\label{tab:ablation}
+\begin{tabular}{@{}lrrl@{}}
+\toprule
+Model or negative control & States & Bound / Result & Outcome \\
+\midrule
+Forward lookahead MDP ($L = 8$) & $16{,}512$ & $0.33161$ & Above \cite{rosenfeld2024} \\
+Fixed-diagonal banded DP ($D = 4$) & $57{,}527$ & $0.31940$ & Above \cite{rosenfeld2024} \\
+Active-arm L-frontier ($D = 3$) & $1{,}821$ & $0.31791$ & Above \cite{rosenfeld2024} \\
+Active-arm L-frontier ($D = 4$) & $29{,}491$ & $0.31122$ & Improves \cite{rosenfeld2024} \\
+Active-arm L-frontier ($D = 5$, peeled) & $60{,}854$ & $0.30833172$ & Lean-certified \\
+\midrule
+Tamper 1: perturb $\cost(0, 0)$ by $-1$ & $60{,}854$ & Cost mismatch & Rejected \\
+Tamper 2: tighten $P_V$ to $P_V - 1$ & $60{,}854$ & Bellman failure & Rejected \\
+Tamper 3: perturb $H_0$ by $+1000$ & $60{,}854$ & Drift failure & Rejected \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Two-Sheeted Drift Martingale and Proof of \texorpdfstring{Theorem~\ref{thm:finite}}{Theorem 1.1}}\label{sec:bellman}
+
+We now present the exact finite-sum proof turning any integer certificate satisfying \eqref{eq:bell-both}--\eqref{eq:drift-xy} into Theorem~\ref{thm:finite} and Corollary~\ref{cor:main}. Because all expectations are finite averages over $\{0,1\}^{2n} \times \{0,1\}^{2n}$, the proof requires zero measure theory and zero real analysis, matching \code{C91a/Bellman.lean} step for step.
+
+\subsection{Two-Sheeted Automaton Execution}
+
+Fix a certified automaton $M$ with $R$ states, scale $Q > 0$, ceilings $P_V, \varepsilon_H \ge 0$, and bounds $V_{\min} \le V_i \le V_{\max}$ and $|H_i| \le H_{\max}$. Given binary sequences $X, Y : \N \to \{0,1\}$, initial state $s \in \{0, \dots, R-1\}$, cumulative symmetry $g \in G$, current coordinates $(i, j)$, and remaining bit budget $k \in \N$, define the deterministic execution
+\[
+\mathrm{exec}(X, Y, s, g, i, j, k) = (s_{\mathrm{end}}, g_{\mathrm{end}}, i_{\mathrm{end}}, j_{\mathrm{end}}, c_{\mathrm{tot}})
+\]
+by strong recursion on $k$:
+\begin{itemize}
+\item If $k = 0$, halt and return $(s, g, i, j, 0)$.
+\item Let $\mathrm{sw} = \mathrm{bit}_1(g)$ and $\mathrm{fl} = \mathrm{bit}_0(g)$ denote the current swap and bit-flip parities.
+\item If $\act(s) = \code{BOTH}$ and $k \ge 2$, read $(r_X, r_Y) = (X(i), Y(j))$, map them into the canonical frame as $(c_X, c_Y) = (\mathrm{sw} ? r_Y : r_X, \mathrm{sw} ? r_X : r_Y) \oplus (\mathrm{fl}, \mathrm{fl})$, set outcome $m = 2 c_X + c_Y$, add $\cost(s, m)$, update $s \leftarrow \nxt(s, m)$ and $g \leftarrow g \oplus \sym(s, m)$, advance $(i, j) \leftarrow (i + 1, j + 1)$, and recurse with budget $k - 2$.
+\item If $\act(s) = \code{BOTH}$ and $k = 1$, consume one bit $X(i)$ with trivial cost $+1$, advance $(i, j) \leftarrow (i + 1, j)$, and halt with budget $0$.
+\item If $(\act(s) = \code{X} \text{ and } \mathrm{sw} = 0)$ or $(\act(s) = \code{Y} \text{ and } \mathrm{sw} = 1)$, consume $r_X = X(i)$, set canonical bit $c_b = r_X \oplus \mathrm{fl}$, add $\cost(s, c_b)$, update $(s, g) \leftarrow (\nxt(s, c_b), g \oplus \sym(s, c_b))$, advance $(i, j) \leftarrow (i + 1, j)$, and recurse with budget $k - 1$.
+\item Otherwise, consume $r_Y = Y(j)$, set $c_b = r_Y \oplus \mathrm{fl}$, add $\cost(s, c_b)$, update $(s, g) \leftarrow (\nxt(s, c_b), g \oplus \sym(s, c_b))$, advance $(i, j) \leftarrow (i, j + 1)$, and recurse with budget $k - 1$.
+\end{itemize}
+
+Because $G = \Z_2 \times \Z_2$ is Abelian, composing symmetries obeys $g \cdot (\sym \cdot s') = (g \oplus \sym) \cdot s'$. Strong induction on $k$ using Lemma~\ref{lem:step} and direct dominance therefore preserves the soundness invariant $\mathrm{Sound}(X, Y, i, j, b, g \cdot s)$ at every step, and strictly maintains the bit-budget conservation identity $i_{\mathrm{end}} + j_{\mathrm{end}} = i + j + k$. Starting from $(s_0, 0, 0, 0)$ with budget $k = 2n$ yields $i_{\mathrm{end}} + j_{\mathrm{end}} = 2n$ and $\ed(X, Y, i_{\mathrm{end}}, j_{\mathrm{end}}) \le c_{\mathrm{tot}}$. Combining this with \eqref{eq:lipschitz} gives the deterministic upper bound
+\begin{equation}\label{eq:det-ed}
+\ed(X, Y, n, n) \le c_{\mathrm{tot}} + |i_{\mathrm{end}} - j_{\mathrm{end}}|.
+\end{equation}
+
+\subsection{Bellman Telescoping}
+
+Notice that $\mathrm{exec}$ with budget $k$ reads at most $k$ bits from $X$ starting at $i$ and at most $k$ bits from $Y$ starting at $j$. Let $\E_k$ denote the exact uniform average over all $4^k$ pairs of future $k$-bit suffixes $(X_{i:i+k}, Y_{j:j+k}) \in \{0,1\}^k \times \{0,1\}^k$. Since a uniform random bit XORed with a fixed bit $\mathrm{fl}$ remains uniform, and swapping two independent uniform bits preserves their joint distribution, the canonical outcomes $m \in \{0,1,2,3\}$ (for \code{BOTH}) and $c_b \in \{0,1\}$ (for \code{X} or \code{Y}) are exactly uniform and independent of future bits beyond the consumed coordinate(s).
+
+\begin{lemma}[Bellman telescoping]\label{lem:bellman}
+For every state $s < R$, symmetry $g \in G$, and bit budget $k \in \N$,
+\[
+\E_k\bigl[2 Q \cdot c_{\mathrm{tot}} + 2 V_{s_{\mathrm{end}}}\bigr]
+\le 2 V_s + k \cdot P_V + 2 Q.
+\]
+\end{lemma}
+
+\begin{proof}
+We proceed by strong induction on $k$. For $k = 0$, $c_{\mathrm{tot}} = 0$ and $s_{\mathrm{end}} = s$, so the inequality reduces to $0 \le 2Q$. For $k = 1$ with $\act(s) = \code{BOTH}$, the fallback step sets $c_{\mathrm{tot}} = 1$ and $s_{\mathrm{end}} = s$, giving $2Q + 2V_s \le 2V_s + P_V + 2Q$. In the regular \code{BOTH} step ($k \ge 2$), conditioning on the 4 equiprobable canonical outcomes $m \in \{0,1,2,3\}$ and applying the induction hypothesis at budget $k - 2$ gives
+\begin{align*}
+\E_k\bigl[2 Q c_{\mathrm{tot}} + 2 V_{s_{\mathrm{end}}}\bigr]
+&\le \frac{1}{4} \sum_{m=0}^{3} \Bigl(2 Q \cost(s, m) + 2 V_{\nxt(s, m)} + (k - 2) P_V + 2 Q\Bigr) \\
+&\le 2 V_s + 2 P_V + (k - 2) P_V + 2 Q = 2 V_s + k P_V + 2 Q,
+\end{align*}
+using \eqref{eq:bell-both}. In the regular \code{X} or \code{Y} step ($k \ge 1$), conditioning on the 2 equiprobable outcomes $c_b \in \{0, 1\}$ and applying \eqref{eq:bell-xy} yields the same bound with $1 \cdot P_V + (k - 1) P_V = k P_V$.
+\end{proof}
+
+At $s = 0$, $g = 0$, and $k = 2n$, dividing by $2$ and using $V_0 - V_{s_{\mathrm{end}}} \le V_{\max} - V_{\min}$ gives
+\begin{equation}\label{eq:cost-bound}
+Q \cdot \E_{2n}[c_{\mathrm{tot}}]
+\le P_V \cdot n + (V_{\max} - V_{\min} + Q).
+\end{equation}
+
+\subsection{Antisymmetric Drift Martingale and Cauchy--Schwarz}
+
+Let $\sigma(g) := \swapSign(g) \in \{+1, -1\}$, and write $d_{\mathrm{end}} := (i_{\mathrm{end}} - j_{\mathrm{end}}) - (i - j)$ for the net coordinate skew accumulated during budget $k$. Define the scaled drift increment
+\[
+Z_4 := 4\bigl(Q \cdot d_{\mathrm{end}} + \sigma(g_{\mathrm{end}}) H_{s_{\mathrm{end}}} - \sigma(g) H_s\bigr).
+\]
+At each single transition of the automaton, let $b_{\mathrm{step}} \in \Z$ be the deterministic expected one-step residual of $Z_4$ conditioned on $(s, g)$:
+\begin{itemize}
+\item For a regular \code{BOTH} step ($k \ge 2$),
+\[
+b_{\mathrm{step}} := \sigma(g)\left(\sum_{m=0}^{3} \swapSign(\sym(s, m)) H_{\nxt(s, m)} - 4 H_s\right),
+\]
+so $|b_{\mathrm{step}}| \le 8 \varepsilon_H$ by \eqref{eq:drift-both}.
+\item For a regular \code{X} or \code{Y} step ($k \ge 1$),
+\[
+b_{\mathrm{step}} := 2 \sigma(g)\left(\sum_{c_b=0}^{1} \bigl(\delta(\act(s)) Q + \swapSign(\sym(s, c_b)) H_{\nxt(s, c_b)}\bigr) - 2 H_s\right),
+\]
+so $|b_{\mathrm{step}}| \le 4 \varepsilon_H$ by \eqref{eq:drift-xy}.
+\item For the single terminal fallback step ($\act(s) = \code{BOTH}$, $k = 1$), $d_{\mathrm{end}} = +1$ and $s_{\mathrm{end}} = s$, so $Z_4 = 4Q$.
+\end{itemize}
+
+Summing $b_{\mathrm{step}}$ along the execution path separates $Z_4$ into a deterministic bias sum $\mathrm{bias}_4$ and a martingale increment sum $\mathrm{mart}_4$:
+\[
+Z_4 = \mathrm{bias}_4 + \mathrm{mart}_4 + r_{\mathrm{fb}},
+\]
+where $|r_{\mathrm{fb}}| \le 4Q$ accounts for the possible final $k=1$ fallback step. Since each 2-bit step contributes at most $8\varepsilon_H = 4\varepsilon_H \cdot 2$ to $|\mathrm{bias}_4|$ and each 1-bit step contributes at most $4\varepsilon_H = 4\varepsilon_H \cdot 1$, strong induction on $k$ yields the deterministic bound
+\begin{equation}\label{eq:bias-bound}
+|\mathrm{bias}_4| \le 4 \varepsilon_H \cdot k.
+\end{equation}
+
+For the martingale part $\mathrm{mart}_4$, each one-step martingale increment $\xi$ satisfies $\E[\xi \mid s, g] = 0$ and
+\[
+|\xi| \le B_4 := 4 Q + 8 H_{\max} + 8 \varepsilon_H.
+\]
+
+\begin{lemma}[Zero mean and linear variance]\label{lem:mart}
+For every state $s < R$, symmetry $g \in G$, and bit budget $k \in \N$,
+\[
+\E_k[\mathrm{mart}_4] = 0
+\qquad\text{and}\qquad
+\E_k[\mathrm{mart}_4^2] \le B_4^2 \cdot k.
+\]
+\end{lemma}
+
+\begin{proof}
+By strong induction on $k$. For $k = 0$ or the $k = 1$ fallback, $\mathrm{mart}_4 = 0$. For a regular step consuming $\Delta k \in \{1, 2\}$ bits, write $\mathrm{mart}_4 = \xi + \mathrm{mart}'_4$, where $\xi$ depends only on the current outcome(s) and $\mathrm{mart}'_4$ is the remaining martingale from budget $k - \Delta k$. Conditioning on the current outcome(s), $\E_{k - \Delta k}[\mathrm{mart}'_4] = 0$ by the induction hypothesis, so the cross term vanishes:
+\[
+\E_k[\xi \cdot \mathrm{mart}'_4] = \E\bigl[\xi \cdot \E_{k - \Delta k}[\mathrm{mart}'_4]\bigr] = 0.
+\]
+Hence $\E_k[\mathrm{mart}_4] = \E[\xi] + 0 = 0$, and
+\[
+\E_k[\mathrm{mart}_4^2]
+= \E[\xi^2] + \E_k[(\mathrm{mart}'_4)^2]
+\le B_4^2 + B_4^2 (k - \Delta k)
+\le B_4^2 \cdot k,
+\]
+because $\Delta k \ge 1$.
+\end{proof}
+
+Applying the exact integer Cauchy--Schwarz inequality $\bigl(\sum_{\omega \in \Omega} |f(\omega)|\bigr)^2 \le |\Omega| \sum_{\omega \in \Omega} f(\omega)^2$ (proved purely over $\N$ in \code{C91a/EditDist.lean}) to $\mathrm{mart}_4$ at $k = 2n$ gives
+\[
+\bigl(\E_{2n}[|\mathrm{mart}_4|]\bigr)^2 \le \E_{2n}[\mathrm{mart}_4^2] \le B_4^2 \cdot (2n)
+\implies
+\E_{2n}[|\mathrm{mart}_4|] \le B_4 \bigl(\lfloor \sqrt{2n} \rfloor + 1\bigr).
+\]
+
+\begin{proof}[Proof of Theorem~\ref{thm:finite} and Corollary~\ref{cor:main}]
+At $(s_0, 0, 0, 0)$ with budget $k = 2n$, the triangle inequality on $4 Q (i_{\mathrm{end}} - j_{\mathrm{end}}) = Z_4 - 4(\sigma(g_{\mathrm{end}}) H_{s_{\mathrm{end}}} - H_0)$ together with \eqref{eq:bias-bound} and Lemma~\ref{lem:mart} gives
+\begin{align*}
+4 Q \cdot \E_{2n}[|i_{\mathrm{end}} - j_{\mathrm{end}}|]
+&\le 8 \varepsilon_H n + B_4 \bigl(\lfloor \sqrt{2n} \rfloor + 1\bigr) + 4 Q + 8 H_{\max}.
+\end{align*}
+Dividing by $4$ and adding \eqref{eq:cost-bound} into \eqref{eq:det-ed}, we obtain for every $n \in \N$
+\[
+Q \cdot \E[\ed(X, Y)]
+\le (P_V + 2\varepsilon_H)\, n + E_0 \bigl(\lfloor \sqrt{2n} \rfloor + 1\bigr),
+\]
+where the explicit integer error constant is
+\[
+E_0 := (V_{\max} - V_{\min} + Q) + 2 H_{\max} + Q + \frac{B_4}{4} = V_{\max} - V_{\min} + 3 Q + 4 H_{\max} + 2 \varepsilon_H.
+\]
+(Note that $\E[\ed(X, Y)]$ over $4^n$ pairs of length-$n$ strings equals $\E_{2n}[\ed(X, Y, n, n)]$ over $4^{2n}$ pairs of length-$2n$ strings because $\ed(X, Y, n, n)$ depends only on the first $n$ bits of $X$ and $Y$.) Multiplying both sides by $4^n$ establishes Theorem~\ref{thm:finite}.
+
+For Corollary~\ref{cor:main}, substituting $Q = 10^8$, $P_V = 30{,}833{,}170$, and $\varepsilon_H = 1$ gives $P_V + 2\varepsilon_H = 30{,}833{,}172$, so
+\[
+\frac{e_n}{n} \le \frac{30{,}833{,}172}{100{,}000{,}000} + \frac{E_0 (\lfloor \sqrt{2n} \rfloor + 1)}{10^8 \cdot n}.
+\]
+Taking $n \to \infty$ gives $C_{91} \le 30{,}833{,}172 / 100{,}000{,}000 = 7{,}708{,}293 / 25{,}000{,}000 = 0.30833172$. Moreover, for any target rational $p / q > 30{,}833{,}172 / 10^8$, setting $N_0 := 2 \bigl(\frac{q E_0}{p Q - (P_V + 2\varepsilon_H) q} + 1\bigr)^2 + 1$ ensures $q \cdot S_n < p \cdot n \cdot 4^n$ for all $n \ge N_0$. Choosing $p / q = 308{,}332 / 10^6$ gives the strict inequality in Corollary~\ref{cor:main}.
+\end{proof}
+
+\section{Standalone Pure Lean 4.36.0 Verification and Cross-Checks}\label{sec:lean}
+
+To eliminate any gap between the written argument and the $60{,}854$-state integer certificate, we formalized the entire proof from first principles in standalone Lean~4.36.0 (\code{leanprover/lean4:v4.36.0}) using only the core \code{Init} library (\code{"packages": []} in \code{lean/lake-manifest.json}, zero Mathlib).
+
+\subsection{Kernel-Level Proof Engineering for \texorpdfstring{$60{,}854$}{60,854} States}
+
+Checking $60{,}854$ states inside Lean's pure kernel without \code{native_decide} requires careful attention to how the kernel reduces inductive structures. A naive 1-constructor structure or \code{Array} lookup duplicates subexpressions under call-by-name $\iota$-reduction. We overcome this with three pure-kernel techniques in \code{C91a/Table.lean} and \code{C91a/Checker.lean}:
+\begin{enumerate}
+\item \textbf{2-constructor 16-ary trees (\code{B16}).} Defining \code{inductive B16 (a : Type) | mk (c0 ... c15 : a) | nil} forces Lean's kernel to evaluate \code{casesOn} strictly once per lookup, avoiding projection duplication across the 4-level $16^4 = 65{,}536$-slot table.
+\item \textbf{Unboxed-scalar rows (\code{ArmV}, \code{RowV}).} Every state arm is pre-unpacked into shifted \code{Nat} values in $[5, 15]$, and $V_i - V_{\min}$ and $H_i + H_{\max}$ are stored as non-negative \code{Nat} scalars strictly below $2^{31}$, keeping all kernel arithmetic in single-word tagged integers.
+\item \textbf{Sharded 64-state kernel chunks.} The $60{,}854$ states are partitioned into 15 data modules (\code{Data00}--\code{Data14}) of $4{,}096$ states each, paired with 15 checker modules (\code{Check00}--\code{Check14}) verifying aligned 64-state quads via \code{Eq.refl true}.
+\end{enumerate}
+
+Table~\ref{tab:lean} summarizes the 39 Lean modules, verified declarations, and axiom audit results.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Standalone Pure Lean~4.36.0 (\code{Init}-only) module architecture and verification receipt.}
+\label{tab:lean}
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Module(s) & Role and verification status \\
+\midrule
+\code{C91a/EditDist.lean} & Wagner--Fischer \code{ed}, \code{ValidEdit}, \code{exists_validEdit_ed}, Cauchy--Schwarz, \code{sumEd} \\
+\code{C91a/LFrontier.lean} & Active-arm L-frontier ($\ell \le 5$), \code{applySym}, \code{Sound}, step and dominance proofs \\
+\code{C91a/Bellman.lean} & \code{CertAuto}, 2-sheeted \code{exec}, \code{master_finite_n_bound}, \code{strict_asymptotic_bound} \\
+\code{C91a/Table.lean}, \code{Spec.lean} & 2-constructor \code{B16}, \code{ArmV}, \code{RowV}, exact certificate parameters \\
+\code{C91a/Data00..14.lean}, \code{Data.lean} & 15 sharded 4,096-state data blocks covering all $60{,}854$ states \\
+\code{C91a/Checker.lean} & Pure-\code{Nat} row checker \code{checkRow} and soundness constructor \code{mkCertAuto} \\
+\code{C91a/Check00..14.lean} & 15 sharded \code{Eq.refl true} kernel check modules ($60{,}854$ states) \\
+\code{C91a/Cert.lean}, \code{C91a.lean} & Assembles \code{c91aAuto}, exports headline theorems \\
+\midrule
+\multicolumn{2}{@{}p{\textwidth}@{}}{\textbf{Verification receipts (all 7 gates in \code{./verify_all.sh} pass, exit 0):} Static scan covers 39 \code{.lean} files (\code{packages=[]}, 0 forbidden tokens). \code{lake build} succeeds with 80 jobs and 0 warnings, and \code{lake env leanchecker -v C91a} replays all 39 modules. Axiom audit (\texttt{\#print axioms}): \code{exists_validEdit_ed} uses \code{[propext, Quot.sound]}, \code{master_finite_n_bound}, \code{c91a_finite_n_record}, and \code{c91a_strict_upper_bound} use \code{[propext, Classical.choice, Quot.sound]}, and \code{beats_r2024_record} uses zero axioms.} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Independent Zero-Float Verifiers and Reproducibility}
+
+In addition to the Lean kernel replay, two completely independent zero-float implementations check the binary certificate \code{data/c91_int_R60854.bin}:
+\begin{itemize}
+\item \textbf{Pure-Python stdlib verifier} (\code{scripts/verify_c91a_python.py}): Tested under system Python~3.9.6 (\code{/usr/bin/python3}), this script re-verifies every transition, dominance relation, arbitrary-precision Bellman and drift inequality, strict integer cross-multiplication against $315{,}514 / 10^6$, 25 deterministic exact-Levenshtein execution checks at $n = 64$ (0 violations), all three negative tamper controls in Table~\ref{tab:ablation} (3/3 rejected), and exact parameter agreement with \code{lean/C91a/Spec.lean}.
+\item \textbf{Zero-float C++17 verifier} (\code{src/verify_int_cert.cpp}): Compiled with \code{-O3 -Wall -Wextra -Werror} under \code{-std=c++17} using exact 64-bit and 128-bit integer arithmetic (zero floating-point types), confirming zero bad states across all checks and zero violations across 150 randomized exact Wagner--Fischer trials at $n = 400$.
+\end{itemize}
+
+Running \code{./verify_all.sh} from the repository root runs all seven verification gates (static Lean scan, Python verifier with tamper controls, strict C++17 verifier, \code{lake build}, \code{lake env leanchecker -v C91a}, \texttt{\#print axioms}, and \code{SHA256SUMS.txt} manifest check). All sources and verification scripts are archived at \url{https://github.com/mustafa-sec/edit-distance-c91a}.
+
+{\small
+\bibliographystyle{plain}
+\bibliography{references}
+}
+
+\end{document}
