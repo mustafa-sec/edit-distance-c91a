@@ -1,6 +1,6 @@
 # A certified upper bound on the average edit distance of random binary strings
 
-**Mustafa Ahmed, Independent Researcher.** [ORCID 0009-0006-7874-8328](https://orcid.org/0009-0006-7874-8328) · [Canonical repository](https://github.com/mustafa-sec/edit-distance-c91a)
+**Mustafa Ahmed, Independent Researcher.** [ORCID 0009-0006-7874-8328](https://orcid.org/0009-0006-7874-8328) · [Canonical repository](https://github.com/mustafa-sec/edit-distance-c91a) · [Zenodo preprint](https://doi.org/10.5281/zenodo.24844293)
 
 For two independent uniform random binary strings $X, Y \in \{0,1\}^n$ under unit-cost Levenshtein edit distance (insertions, deletions, and substitutions), the asymptotic constant $C_{91} := \lim_{n \to \infty} \mathbb{E}[\operatorname{ed}(X, Y)] / n$ satisfies
 

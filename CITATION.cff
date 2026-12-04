@@ -3,6 +3,7 @@ message: "Please cite the preprint when referencing the theorem and the software
 title: "A certified upper bound on the average edit distance of random binary strings"
 type: software
 version: "1.0.0"
+doi: 10.5281/zenodo.24844293
 license: MIT
 repository-code: "https://github.com/mustafa-sec/edit-distance-c91a"
 authors:
@@ -12,6 +13,7 @@ authors:
     orcid: "https://orcid.org/0009-0006-7874-8328"
 preferred-citation:
   type: unpublished
+  doi: 10.5281/zenodo.24844293
   title: "A certified upper bound on the average edit distance of random binary strings"
   year: 2026
   authors:
