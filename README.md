@@ -2,7 +2,7 @@
 
 **Mustafa Ahmed, Independent Researcher.** [ORCID 0009-0006-7874-8328](https://orcid.org/0009-0006-7874-8328) · [Canonical repository](https://github.com/mustafa-sec/edit-distance-c91a) · [Zenodo preprint](https://doi.org/10.5281/zenodo.24844293)
 
-For two independent uniform random binary strings $X, Y \in \{0,1\}^n$ under unit-cost Levenshtein edit distance (insertions, deletions, and substitutions), the asymptotic constant $C_{91} := \lim_{n \to \infty} \mathbb{E}[\operatorname{ed}(X, Y)] / n$ satisfies
+For two independent uniform random binary strings $X, Y \in \{0,1\}^n$ under unit-cost Levenshtein edit distance (insertions, deletions, and substitutions), the asymptotic constant $C_{91} := \lim_{n \to \infty} \mathbb{E}[\mathrm{ed}(X, Y)] / n$ satisfies
 
 $$C_{91} \le \frac{30{,}833{,}172}{100{,}000{,}000} = \frac{7{,}708{,}293}{25{,}000{,}000} = 0.30833172 < 0.308332.$$
 
@@ -26,7 +26,7 @@ Instead of fixed-window block alignment or a fixed-diagonal band, the proof main
 2. **Bottom-up mass-propagating downward-closed leaf peeling:** Starting from the $D = 5$ quotient Markov decision process ($922{,}176$ states, $425{,}312$ policy-reachable), iterative peeling removes lowest-stationary-mass leaves in the dominance poset and reroutes transitions to dominating ancestors while keeping exact dominance (`dom_bad = 0`). This compresses the automaton to **60,854 states** (`37,639` `BOTH`, `11,986` `X`, `11,229` `Y`).
 3. **Exact integer Bellman potential and 2-sheeted drift martingale corrector:** Lifting the quotient automaton to its 2-sheeted cover $(s, \sigma)$ with swap-sign $\sigma \in \{+1, -1\}$ yields an antisymmetric drift corrector $H$ satisfying an exact integer Poisson residual of $\varepsilon_H = 1$ per bit at scale $Q = 10^8$, alongside Bellman potential $V \in [-434{,}657{,}142, 0]$ with $P_V = 30{,}833{,}170$. Decomposing the terminal skew $Q(i - j)$ into a deterministic bias bounded by $2\varepsilon_H n$ and a zero-mean martingale bounded in $L^1$ by finite Cauchy-Schwarz gives an unconditional finite-$n$ bound for every $n \in \mathbb{N}$:
 
-$$Q \sum_{X, Y \in \{0,1\}^n} \operatorname{ed}(X, Y) \le (P_V + 2\varepsilon_H)\, n \cdot 4^n + \operatorname{errConst}\,(\lfloor \sqrt{2n} \rfloor + 1) \cdot 4^n.$$
+$$Q \sum_{X, Y \in \{0,1\}^n} \mathrm{ed}(X, Y) \le (P_V + 2\varepsilon_H)\, n \cdot 4^n + \mathrm{errConst}\,(\lfloor \sqrt{2n} \rfloor + 1) \cdot 4^n.$$
 
 Dividing by $Q \cdot n \cdot 4^n$ gives $C_{91} \le (P_V + 2\varepsilon_H)/Q = 30{,}833{,}172 / 100{,}000{,}000 = 0.30833172 < 0.308332$.
 
