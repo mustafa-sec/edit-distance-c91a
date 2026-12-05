@@ -594,7 +594,7 @@ Module(s) & Role and verification status \\
 \code{C91a/Data00..14.lean}, \code{Data.lean} & 15 sharded 4,096-state data blocks covering all $60{,}854$ states \\
 \code{C91a/Checker.lean} & Pure-\code{Nat} row checker \code{checkRow} and soundness constructor \code{mkCertAuto} \\
 \code{C91a/Check00..14.lean} & 15 sharded \code{Eq.refl true} kernel check modules ($60{,}854$ states) \\
-\code{C91a/Cert.lean}, \code{C91a.lean} & Assembles \code{c91aAuto}, exports headline theorems \\
+\code{C91a/Cert.lean}, \code{C91a.lean} & Assembles \code{c91aAuto}, exports main theorems \\
 \midrule
 \multicolumn{2}{@{}p{\textwidth}@{}}{\textbf{Verification receipts (all 7 gates in \code{./verify_all.sh} pass, exit 0):} Static scan covers 39 \code{.lean} files (\code{packages=[]}, 0 forbidden tokens). \code{lake build} succeeds with 80 jobs and 0 warnings, and \code{lake env leanchecker -v C91a} replays all 39 modules. Axiom audit (\texttt{\#print axioms}): \code{exists_validEdit_ed} uses \code{[propext, Quot.sound]}, \code{master_finite_n_bound}, \code{c91a_finite_n_record}, and \code{c91a_strict_upper_bound} use \code{[propext, Classical.choice, Quot.sound]}, and \code{beats_r2024_record} uses zero axioms.} \\
 \bottomrule
